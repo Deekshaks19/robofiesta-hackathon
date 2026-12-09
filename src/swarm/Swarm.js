@@ -30,6 +30,11 @@ export class Swarm {
     this.transitionTime = Infinity;
     this.swirlBoost = 0;
     this.motionLevel = 0;                            // eased 0..1 webcam motion
+    // microphone state (all eased 0..1; independent of motionLevel so the two sensors never override each other)
+    this.soundLevel = 0; this.soundBass = 0; this.soundMid = 0; this.soundTreble = 0;
+    this.soundBeat = 0;                              // impulse set on each detected beat, decays in ~0.25s
+    this.soundRhythm = 0;
+    this.soundCool = 0;
     // living-organism state
     this.role = new Uint8Array(maxBots);             // body-part tag per bot (set by the organism formation)
     this.roleVer = 0;                                // bumped when roles change (renderer recolours)
@@ -141,9 +146,24 @@ export class Swarm {
     const m = input && input.motion ? input.motion.intensity : 0;
     this.motionLevel += (m - this.motionLevel) * ease(m > this.motionLevel ? 7 : 1.8);
     if (this.motionLevel < 0.001) this.motionLevel = 0;
-    // organism clock + heartbeat (always running, so it is never static even with the camera off)
+    // microphone: same easing idea; beats are impulses that decay quickly
+    const snd = input && input.sound;
+    const sl = snd ? snd.level : 0;
+    this.soundLevel += (sl - this.soundLevel) * ease(sl > this.soundLevel ? 10 : 2.5);
+    this.soundBass += ((snd ? snd.bass : 0) - this.soundBass) * ease(10);
+    this.soundMid += ((snd ? snd.mid : 0) - this.soundMid) * ease(10);
+    this.soundTreble += ((snd ? snd.treble : 0) - this.soundTreble) * ease(10);
+    this.soundRhythm += ((snd ? snd.rhythm : 0) - this.soundRhythm) * ease(3);
+    this.soundBeat *= Math.exp(-dt / 0.25);
+    if (snd && snd.onset > 0) this.soundBeat = Math.max(this.soundBeat, snd.onset);
+    if (this.soundLevel < 0.002) this.soundLevel = 0;
+    if (this.soundBass < 0.002) this.soundBass = 0;
+    if (this.soundMid < 0.002) this.soundMid = 0;
+    if (this.soundTreble < 0.002) this.soundTreble = 0;
+    if (this.soundBeat < 0.002) this.soundBeat = 0;
+    // organism clock + heartbeat (always running, so it is never static even with the camera/mic off)
     this.time = time;
-    this.clock += dt * (1 + 2 * this.motionLevel);
+    this.clock += dt * (1 + 2 * this.motionLevel + 1.2 * this.soundLevel);
     this.beat = Math.pow(0.5 + 0.5 * Math.sin(this.clock * 2.1), 8);
     // detected movement emits ripples that travel from the core to the tips; more motion = more, stronger ripples
     this.pulseCool -= dt;
@@ -151,6 +171,15 @@ export class Swarm {
       const str = Math.min(1, m * 2.5);
       this.pulseT[this.pulseI] = time; this.pulseS[this.pulseI] = str; this.pulseI = (this.pulseI + 1) % 6;
       this.pulseCool = 0.6 - 0.35 * str;
+    }
+    // each detected beat sends an energy ripple; sustained loud sound keeps emitting them (shares the 6 ripple slots)
+    this.soundCool -= dt;
+    if (snd && snd.onset > 0) {
+      this.pulseT[this.pulseI] = time; this.pulseS[this.pulseI] = Math.min(1, 0.35 + snd.onset * 0.7); this.pulseI = (this.pulseI + 1) % 6;
+      this.soundCool = 0.35;
+    } else if (this.soundLevel > 0.55 && this.soundCool <= 0) {
+      this.pulseT[this.pulseI] = time; this.pulseS[this.pulseI] = 0.3 + 0.5 * this.soundLevel; this.pulseI = (this.pulseI + 1) % 6;
+      this.soundCool = 0.7 - 0.3 * this.soundLevel;
     }
     this.behavior(this, dt, time, input);
   }

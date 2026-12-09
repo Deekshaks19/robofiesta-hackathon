@@ -67,17 +67,31 @@ button.active {
 
 /* camera section */
 .cam { border-bottom: 0; margin-bottom: 6px; padding: 12px; border-radius: 12px; background: rgba(59, 130, 255, 0.07); border: 1px solid rgba(139, 107, 255, 0.28); }
-.cam #cam-btn { text-transform: none; width: 100%; }
-.cam #cam-state { font-size: 11px; letter-spacing: 0.08em; }
+.cam #cam-btn, .cam #mic-btn { text-transform: none; width: 100%; }
+.cam #cam-state, .cam #mic-state { font-size: 11px; letter-spacing: 0.08em; }
+.cam[data-state=active] #mic-state { color: #5dffb0; }
+.mic { margin-top: 12px; }
+.cam-msg.priv { color: #8fd8c4; }
 .cam[data-state=active] #cam-state { color: #5dffb0; }
-.cam[data-state=error] #cam-state, .cam[data-state=error] .cam-msg { color: #ff8a98; }
-.cam[data-state=requesting] #cam-state { color: #ffd166; }
+.cam[data-state=error] #cam-state, .cam[data-state=error] #mic-state, .cam[data-state=error] .cam-msg { color: #ff8a98; }
+.cam[data-state=requesting] #cam-state, .cam[data-state=requesting] #mic-state { color: #ffd166; }
 .meter { height: 8px; margin-top: 10px; border-radius: 4px; background: rgba(56, 225, 255, 0.12); overflow: hidden; }
 .meter > i { display: block; height: 100%; width: 0; border-radius: 4px; background: linear-gradient(90deg, var(--accent), var(--violet)); box-shadow: 0 0 10px var(--accent); transition: width 0.08s linear; }
 .cam-msg { margin: 8px 0 0; font-size: 11px; color: var(--muted); min-height: 1.4em; }
 .hint { margin: 10px 0; font-size: 11px; color: var(--muted); opacity: 0.8; }
 .stats { font-size: 11px; letter-spacing: 0.08em; color: var(--muted); text-align: right; }
 
+/* laptop-height windows: compact spacing so the Camera and Microphone cards' controls fit without scrolling */
+@media (max-height: 860px) {
+  #panel { padding-top: 12px; }
+  #panel .tag { margin-bottom: 8px; }
+  .row { margin-bottom: 8px; padding-bottom: 8px; }
+  .row > span { margin-bottom: 5px; }
+  .btns { gap: 5px; }
+  .btns button { padding: 5px 10px; }
+  .cam { padding: 9px 12px; }
+  .mic { margin-top: 8px; }
+}
 /* short windows: tighter spacing so the camera card is reachable with little scrolling */
 @media (max-height: 640px) { #panel { padding-top: 12px; } .row { margin-bottom: 10px; padding-bottom: 10px; } #panel .tag { margin-bottom: 10px; } }
 @media (max-width: 520px) { #panel { width: 220px; } }

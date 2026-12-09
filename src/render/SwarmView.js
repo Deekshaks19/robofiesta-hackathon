@@ -54,6 +54,10 @@ export class SwarmView {
     const roles = swarm.role, beat = swarm.beat, mot = Math.min(1, Math.sqrt(swarm.motionLevel) * 1.25);
     const np = swarm.activePulses(swarm.time, this.PR, this.PA), PR = this.PR, PA = this.PA;
     const org = swarm.mode === 'assemble';
+    // microphone: band energies + beat impulse drive glow per body part
+    const sl = swarm.soundLevel, sBass = Math.min(1, swarm.soundBass * 2), sMid = Math.min(1, swarm.soundMid * 2.5);
+    const sTreb = Math.min(1, swarm.soundTreble * 3), sBeat = swarm.soundBeat;
+    const sLoud = sl <= 0.5 ? 0 : Math.min(1, (sl - 0.5) * 2), sSnd = Math.min(1, Math.sqrt(sl));
 
     for (let i = 0; i < n; i++) {
       const i3 = i * 3;
@@ -91,12 +95,14 @@ export class SwarmView {
       let g = 0.75, r = 0;
       if (role || np) r = Math.sqrt(p[i3] * p[i3] + p[i3 + 1] * p[i3 + 1] + p[i3 + 2] * p[i3 + 2]);
       if (org) {
-        if (role === 1) g = 0.9 + 0.9 * beat + 1.6 * mot;
-        else if (role >= 2 && role <= 4) g = 0.9 + 0.5 * beat + 1.0 * mot;
-        else if (role >= 5 && role <= 6) g = 0.55 + 0.35 * beat + 1.0 * mot;
-        else if (role === 7) g = 0.7 + 0.6 * Math.min(1, r / 9) + 0.2 * beat + 1.1 * mot;
+        if (role === 1) g = 0.9 + 0.9 * beat + 1.6 * mot + 1.2 * sBass + 1.0 * sBeat + 0.5 * sSnd;
+        else if (role >= 2 && role <= 4) g = 0.9 + 0.5 * beat + 1.0 * mot + 0.8 * sMid + 0.6 * sBeat + 0.3 * sSnd;
+        else if (role >= 5 && role <= 6) g = 0.55 + 0.35 * beat + 1.0 * mot + 0.9 * sMid + 0.6 * sBeat + 0.3 * sSnd;
+        else if (role === 7) g = 0.7 + 0.6 * Math.min(1, r / 9) + 0.2 * beat + 1.1 * mot + 0.9 * sTreb + 0.5 * sBeat + 0.3 * sSnd;
       }
+      if (org) g += 0.4 * sLoud; // loud sound brightens everything
       for (let q = 0; q < np; q++) { const d = (r - PR[q]) / 2.4; g += 1.6 * PA[q] * Math.exp(-d * d); }
+      if (g > 3.6) g = 3.6; // cap so combined sensors never blow out to white
       const k = Math.min(speed * 0.05, 0.6);
       col[i3] = base[i3] * g + k * 0.2;
       col[i3 + 1] = base[i3 + 1] * g + k * 0.5;

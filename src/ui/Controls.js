@@ -19,6 +19,14 @@ export function createControls(root, store) {
       <div class="meter" role="meter" aria-label="Motion intensity" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><i id="cam-level"></i></div>
       <p class="cam-msg" id="cam-msg" aria-live="polite"></p>
     </div>
+    <div class="row cam mic" id="mic-card">
+      <span>Microphone <b id="mic-state"></b></span>
+      <button id="mic-btn" type="button"></button>
+      <div class="meter" id="mic-meter" role="meter" aria-label="Sound reactivity" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><i id="mic-level"></i></div>
+      <p class="cam-msg" id="mic-msg" aria-live="polite"></p>
+      <p class="cam-msg">Sound makes MOTIX react: quiet sound adds a gentle shiver, louder sound pulses the membranes, stirs the tendrils and makes it swell and glow, and a steady beat makes it pulse in time.</p>
+      <p class="cam-msg priv">Privacy: sound is analysed live in your browser only. It is never recorded, saved or sent anywhere. The microphone starts only when you press the button.</p>
+    </div>
     <p class="hint">Move your mouse over the swarm to disturb it. Drag to orbit, scroll to zoom.</p>
     <div class="stats"><span id="fps">-- fps</span></div>
   `;
@@ -54,6 +62,14 @@ export function createControls(root, store) {
     camRoot.dataset.state = s.cameraState;
     camMsg.textContent = s.cameraMessage;
     if (s.cameraState !== 'active') setMotion(0);
+
+    const micOn = s.micState === 'active' || s.micState === 'requesting';
+    micBtn.textContent = micOn ? 'Microphone OFF' : 'Microphone ON';
+    micBtn.classList.toggle('active', s.micState === 'active');
+    micStateEl.textContent = { off: 'OFF', requesting: 'REQUESTING', active: 'ACTIVE', error: 'ERROR' }[s.micState];
+    micCard.dataset.state = s.micState;
+    micMsg.textContent = s.micMessage;
+    if (s.micState !== 'active') setSound(0);
   }
   const camRoot = root.querySelector('.cam');
   const camBtn = root.querySelector('#cam-btn');
@@ -73,10 +89,28 @@ export function createControls(root, store) {
     level.style.width = pct + '%';
     meter.setAttribute('aria-valuenow', (pct / 100).toFixed(2));
   }
+  const micCard = root.querySelector('#mic-card');
+  const micBtn = root.querySelector('#mic-btn');
+  const micStateEl = root.querySelector('#mic-state');
+  const micMsg = root.querySelector('#mic-msg');
+  const micMeter = root.querySelector('#mic-meter');
+  const micLevel = root.querySelector('#mic-level');
+  micBtn.addEventListener('click', () => {
+    const s = store.get().micState;
+    store.set({ mic: s === 'active' || s === 'requesting' ? 'off' : 'on' });
+  });
+  let soundShown = -1;
+  function setSound(v) {
+    const pct = Math.round(v * 100);
+    if (pct === soundShown) return;
+    soundShown = pct;
+    micLevel.style.width = pct + '%';
+    micMeter.setAttribute('aria-valuenow', (pct / 100).toFixed(2));
+  }
   slider.addEventListener('input', () => store.set({ count: Number(slider.value) }));
   store.subscribe(sync);
   sync(store.get());
 
   const fps = root.querySelector('#fps');
-  return { setFps: (v) => { fps.textContent = `${v} fps`; }, setMotion };
+  return { setFps: (v) => { fps.textContent = `${v} fps`; }, setMotion, setSound };
 }
