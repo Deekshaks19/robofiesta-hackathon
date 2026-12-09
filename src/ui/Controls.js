@@ -1,0 +1,50 @@
+// DOM control panel. Talks to the app only through the store.
+import { CONFIG } from '../core/config.js';
+import { FORMATION_NAMES } from '../swarm/formations/index.js';
+
+export function createControls(root, store) {
+  root.innerHTML = `
+    <h1>MOTIX</h1>
+    <p class="tag">Move. Interact. Experience.</p>
+    <label class="row">
+      <span>Bots <b id="count-out"></b></span>
+      <input id="count" type="range" min="${CONFIG.minBots}" max="${CONFIG.maxBots}" step="250" />
+    </label>
+    <div class="row"><span>Swarm</span><div class="btns" id="modes"></div></div>
+    <div class="row"><span>Formation</span><div class="btns" id="formations"></div></div>
+    <div class="row"><span>Motion</span><div class="btns" id="effects"></div></div>
+    <p class="hint">Move your mouse over the swarm to disturb it. Drag to orbit, scroll to zoom.</p>
+    <div class="stats"><span id="fps">-- fps</span></div>
+  `;
+  const slider = root.querySelector('#count');
+  const out = root.querySelector('#count-out');
+
+  const make = (parent, label, attr, onClick) => {
+    const b = document.createElement('button');
+    b.textContent = label; b.dataset[attr] = label.toLowerCase();
+    b.addEventListener('click', onClick);
+    root.querySelector(parent).appendChild(b);
+    return b;
+  };
+  for (const m of ['Assemble', 'Scatter']) make('#modes', m, 'mode', () => store.set({ mode: m.toLowerCase() }));
+  for (const f of FORMATION_NAMES) {
+    const label = f[0].toUpperCase() + f.slice(1);
+    make('#formations', label, 'name', () => store.set({ formation: f, mode: 'assemble' }));
+  }
+  make('#effects', 'Breathe', 'fx', () => store.set({ breathe: !store.get().breathe }));
+  make('#effects', 'Wave', 'fx', () => store.set({ wave: !store.get().wave }));
+
+  function sync(s) {
+    slider.value = s.count;
+    out.textContent = s.count.toLocaleString();
+    for (const b of root.querySelectorAll('[data-mode]')) b.classList.toggle('active', b.dataset.mode === s.mode);
+    for (const b of root.querySelectorAll('[data-name]')) b.classList.toggle('active', b.dataset.name === s.formation && s.mode === 'assemble');
+    for (const b of root.querySelectorAll('[data-fx]')) b.classList.toggle('active', !!s[b.dataset.fx]);
+  }
+  slider.addEventListener('input', () => store.set({ count: Number(slider.value) }));
+  store.subscribe(sync);
+  sync(store.get());
+
+  const fps = root.querySelector('#fps');
+  return { setFps: (v) => { fps.textContent = `${v} fps`; } };
+}
