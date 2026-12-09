@@ -22,13 +22,20 @@ export class Swarm {
       this.scatterR[i] = 11 + Math.random() * 11;
     }
 
-    this.formation = 'sphere';
+    this.formation = 'organism';
     this.mode = 'assemble';
     this.breathe = false; this.wave = false;
     this.breatheLevel = 0; this.waveLevel = 0;       // eased 0..1
     this.stiffness = MODES.assemble.stiffness;
     this.transitionTime = Infinity;
     this.swirlBoost = 0;
+    this.motionLevel = 0;                            // eased 0..1 webcam motion
+    // living-organism state
+    this.role = new Uint8Array(maxBots);             // body-part tag per bot (set by the organism formation)
+    this.roleVer = 0;                                // bumped when roles change (renderer recolours)
+    this.time = 0; this.clock = 0; this.beat = 0;    // clock runs faster while the organism is stimulated
+    this.pulseT = new Float32Array(6).fill(-100);    // stimulus ripples travelling outward from the core
+    this.pulseS = new Float32Array(6); this.pulseI = 0; this.pulseCool = 0;
     this.behavior = springBehavior;
   }
 
@@ -68,6 +75,19 @@ export class Swarm {
     }
   }
 
+  // Active ripples as wavefront radii (out R) and amplitudes (out A); returns how many.
+  activePulses(time, R, A) {
+    let n = 0;
+    for (let q = 0; q < 6; q++) {
+      const age = time - this.pulseT[q];
+      if (age < 0 || age > 4.5) continue;
+      const a = this.pulseS[q] * Math.exp(-age / 1.7);
+      if (a < 0.02) continue;
+      R[n] = age * 13; A[n] = a; n++;
+    }
+    return n;
+  }
+
   setBreathe(on) { this.breathe = !!on; }
   setWave(on) { this.wave = !!on; }
 
@@ -79,7 +99,9 @@ export class Swarm {
         t[i * 3] = this.dir[i * 3] * r; t[i * 3 + 1] = this.dir[i * 3 + 1] * r; t[i * 3 + 2] = this.dir[i * 3 + 2] * r;
       }
     } else {
-      FORMATIONS[this.formation](n, t);
+      this.role.fill(0, 0, this.max);
+      FORMATIONS[this.formation](n, t, this.role);
+      this.roleVer++;
     }
   }
 
@@ -115,6 +137,21 @@ export class Swarm {
     this.breatheLevel += ((this.breathe ? 1 : 0) - this.breatheLevel) * ease(2.5);
     this.waveLevel += ((this.wave ? 1 : 0) - this.waveLevel) * ease(2.5);
     this.stiffness += (MODES[this.mode].stiffness - this.stiffness) * ease(this.mode === 'assemble' ? 2.2 : 6);
+    // webcam motion: rises quickly, relaxes slowly so the swarm settles back smoothly
+    const m = input && input.motion ? input.motion.intensity : 0;
+    this.motionLevel += (m - this.motionLevel) * ease(m > this.motionLevel ? 7 : 1.8);
+    if (this.motionLevel < 0.001) this.motionLevel = 0;
+    // organism clock + heartbeat (always running, so it is never static even with the camera off)
+    this.time = time;
+    this.clock += dt * (1 + 2 * this.motionLevel);
+    this.beat = Math.pow(0.5 + 0.5 * Math.sin(this.clock * 2.1), 8);
+    // detected movement emits ripples that travel from the core to the tips; more motion = more, stronger ripples
+    this.pulseCool -= dt;
+    if (m > 0.04 && this.pulseCool <= 0) {
+      const str = Math.min(1, m * 2.5);
+      this.pulseT[this.pulseI] = time; this.pulseS[this.pulseI] = str; this.pulseI = (this.pulseI + 1) % 6;
+      this.pulseCool = 0.6 - 0.35 * str;
+    }
     this.behavior(this, dt, time, input);
   }
 }

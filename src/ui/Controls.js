@@ -13,6 +13,12 @@ export function createControls(root, store) {
     <div class="row"><span>Swarm</span><div class="btns" id="modes"></div></div>
     <div class="row"><span>Formation</span><div class="btns" id="formations"></div></div>
     <div class="row"><span>Motion</span><div class="btns" id="effects"></div></div>
+    <div class="row cam">
+      <span>Camera <b id="cam-state"></b></span>
+      <button id="cam-btn" type="button"></button>
+      <div class="meter" role="meter" aria-label="Motion intensity" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><i id="cam-level"></i></div>
+      <p class="cam-msg" id="cam-msg" aria-live="polite"></p>
+    </div>
     <p class="hint">Move your mouse over the swarm to disturb it. Drag to orbit, scroll to zoom.</p>
     <div class="stats"><span id="fps">-- fps</span></div>
   `;
@@ -40,11 +46,37 @@ export function createControls(root, store) {
     for (const b of root.querySelectorAll('[data-mode]')) b.classList.toggle('active', b.dataset.mode === s.mode);
     for (const b of root.querySelectorAll('[data-name]')) b.classList.toggle('active', b.dataset.name === s.formation && s.mode === 'assemble');
     for (const b of root.querySelectorAll('[data-fx]')) b.classList.toggle('active', !!s[b.dataset.fx]);
+
+    const on = s.cameraState === 'active' || s.cameraState === 'requesting';
+    camBtn.textContent = on ? 'Camera OFF' : 'Camera ON';
+    camBtn.classList.toggle('active', s.cameraState === 'active');
+    camState.textContent = { off: 'OFF', requesting: 'REQUESTING PERMISSION', active: 'ACTIVE', error: 'ERROR' }[s.cameraState];
+    camRoot.dataset.state = s.cameraState;
+    camMsg.textContent = s.cameraMessage;
+    if (s.cameraState !== 'active') setMotion(0);
+  }
+  const camRoot = root.querySelector('.cam');
+  const camBtn = root.querySelector('#cam-btn');
+  const camState = root.querySelector('#cam-state');
+  const camMsg = root.querySelector('#cam-msg');
+  const meter = root.querySelector('.meter');
+  const level = root.querySelector('#cam-level');
+  camBtn.addEventListener('click', () => {
+    const s = store.get().cameraState;
+    store.set({ camera: s === 'active' || s === 'requesting' ? 'off' : 'on' });
+  });
+  let shown = -1;
+  function setMotion(v) {
+    const pct = Math.round(v * 100);
+    if (pct === shown) return; // avoid touching the DOM when nothing changed
+    shown = pct;
+    level.style.width = pct + '%';
+    meter.setAttribute('aria-valuenow', (pct / 100).toFixed(2));
   }
   slider.addEventListener('input', () => store.set({ count: Number(slider.value) }));
   store.subscribe(sync);
   sync(store.get());
 
   const fps = root.querySelector('#fps');
-  return { setFps: (v) => { fps.textContent = `${v} fps`; } };
+  return { setFps: (v) => { fps.textContent = `${v} fps`; }, setMotion };
 }

@@ -11,7 +11,8 @@ export class SwarmView {
     // Compact rounded capsule pointing along +Z: a tiny pill-shaped microbot.
     const geo = new THREE.CapsuleGeometry(0.34, 0.5, 3, 10);
     geo.rotateX(Math.PI / 2);
-    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.9, roughness: 0.28 });
+    // Unlit + additive: overlapping particles accumulate light, so dense regions (the core) glow like bioluminescence.
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
 
     this.mesh = new THREE.InstancedMesh(geo, mat, max);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -24,12 +25,22 @@ export class SwarmView {
     this.heading = new Float32Array(max * 3);
     for (let i = 0; i < max; i++) this.heading[i * 3 + 2] = 1;
     this.baseColor = new Float32Array(max * 3);
-    const c = new THREE.Color();
-    for (let i = 0; i < max; i++) {
-      // dark steel with a cyan-to-violet tint per bot
-      c.setHSL(0.54 + swarm.seed[i] * 0.12, 0.35, 0.34 + swarm.seed[i] * 0.2);
-      this.baseColor.set([c.r, c.g, c.b], i * 3);
+    this.roleVer = -1;
+    this.PR = new Float32Array(6); this.PA = new Float32Array(6);
+  }
+
+  // Colour per body part: hot white-cyan core, electric-blue rings, violet membranes, cyan-blue tendrils.
+  _recolor() {
+    const { swarm, baseColor } = this, c = new THREE.Color();
+    // [hue, hueSpread, saturation, lightness]
+    const P = [[0.54, 0.12, 0.35, 0.3], [0.5, 0.04, 0.7, 0.7], [0.58, 0.03, 0.95, 0.55], [0.6, 0.03, 0.95, 0.55],
+      [0.56, 0.03, 0.95, 0.55], [0.74, 0.05, 0.75, 0.42], [0.68, 0.05, 0.8, 0.46], [0.52, 0.07, 0.95, 0.42]];
+    for (let i = 0; i < swarm.max; i++) {
+      const q = P[swarm.role[i]] || P[0], s = swarm.seed[i];
+      c.setHSL(q[0] + s * q[1], q[2], q[3] * (0.85 + 0.3 * s));
+      baseColor[i * 3] = c.r; baseColor[i * 3 + 1] = c.g; baseColor[i * 3 + 2] = c.b;
     }
+    this.roleVer = swarm.roleVer;
   }
 
   update() {
@@ -39,6 +50,10 @@ export class SwarmView {
     const m = mesh.instanceMatrix.array, col = mesh.instanceColor.array;
     const hd = this.heading, base = this.baseColor;
     const size = CONFIG.botSize;
+    if (this.roleVer !== swarm.roleVer) this._recolor();
+    const roles = swarm.role, beat = swarm.beat, mot = Math.min(1, Math.sqrt(swarm.motionLevel) * 1.25);
+    const np = swarm.activePulses(swarm.time, this.PR, this.PA), PR = this.PR, PA = this.PA;
+    const org = swarm.mode === 'assemble';
 
     for (let i = 0; i < n; i++) {
       const i3 = i * 3;
@@ -71,11 +86,21 @@ export class SwarmView {
       m[o + 8] = zx * sz; m[o + 9] = zy * sz; m[o + 10] = zz * sz; m[o + 11] = 0;
       m[o + 12] = p[i3]; m[o + 13] = p[i3 + 1]; m[o + 14] = p[i3 + 2]; m[o + 15] = 1;
 
-      // fast bots glow brighter/whiter
-      const k = Math.min(speed * 0.07, 0.9);
-      col[i3] = base[i3] + k * 0.3;
-      col[i3 + 1] = base[i3 + 1] + k * 0.7;
-      col[i3 + 2] = base[i3 + 2] + k * 0.9;
+      // glow: heartbeat + stimulus. Core flares with each beat, tendril tips brighten, ripples light up as they pass.
+      const role = roles[i];
+      let g = 0.75, r = 0;
+      if (role || np) r = Math.sqrt(p[i3] * p[i3] + p[i3 + 1] * p[i3 + 1] + p[i3 + 2] * p[i3 + 2]);
+      if (org) {
+        if (role === 1) g = 0.9 + 0.9 * beat + 1.6 * mot;
+        else if (role >= 2 && role <= 4) g = 0.9 + 0.5 * beat + 1.0 * mot;
+        else if (role >= 5 && role <= 6) g = 0.55 + 0.35 * beat + 1.0 * mot;
+        else if (role === 7) g = 0.7 + 0.6 * Math.min(1, r / 9) + 0.2 * beat + 1.1 * mot;
+      }
+      for (let q = 0; q < np; q++) { const d = (r - PR[q]) / 2.4; g += 1.6 * PA[q] * Math.exp(-d * d); }
+      const k = Math.min(speed * 0.05, 0.6);
+      col[i3] = base[i3] * g + k * 0.2;
+      col[i3 + 1] = base[i3 + 1] * g + k * 0.5;
+      col[i3 + 2] = base[i3 + 2] * g + k * 0.7;
     }
     mesh.count = n;
     mesh.instanceMatrix.needsUpdate = true;

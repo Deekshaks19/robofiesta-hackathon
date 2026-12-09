@@ -4,15 +4,27 @@ import { MODES } from './modes.js';
 import { CONFIG } from '../../core/config.js';
 
 const TAU = Math.PI * 2;
+// organism roles: 1 core, 2-4 rings, 5-6 membrane, 7 tendrils (see formations/index.js). Spin in rad/s about Y.
+const SPIN = [0, 0, 0.6, -0.45, 0.8, -0.12, 0.09, 0];
+const PR = new Float32Array(6), PA = new Float32Array(6); // active ripple radii / amplitudes
 
 export function springBehavior(swarm, dt, time, input) {
   const { position: p, velocity: v, target: tg, oldTarget: ot, delay, seed, count } = swarm;
   const mode = MODES[swarm.mode];
-  const damping = mode.damping, noise = mode.noise;
-  const stiffness = swarm.stiffness;
-  const swirl = mode.swirl + swarm.swirlBoost * 2.2;
+  const damping = mode.damping;
+  // Raw motion for moderate hand movement is only ~0.1-0.3, so apply a sqrt curve to make it clearly visible.
+  // 0 stays 0 (identical to previous behaviour).
+  const motion = Math.min(1, Math.sqrt(swarm.motionLevel) * 1.25);
+  // The organism keeps its anatomy while stimulated (ripples/sway/glow carry the reaction), so it gets less raw noise.
+  const lively = swarm.formation === 'organism' && swarm.mode === 'assemble';
+  const noise = mode.noise * (1 + (lively ? 3 : 10) * motion);
+  const stiffness = swarm.stiffness * (1 - (lively ? 0.3 : 0.6) * motion); // looser formation so bots can be stirred
+  const swirl = mode.swirl + swarm.swirlBoost * 2.2 + motion * 4;
+  const expand = 0.45 * motion; // formation swells outward with movement
   const tt = swarm.transitionTime;
   const breathe = swarm.breatheLevel, wave = swarm.waveLevel;
+  const org = swarm.mode === 'assemble', roles = swarm.role, clock = swarm.clock, beat = swarm.beat;
+  const np = swarm.activePulses(time, PR, PA);
 
   const ptr = input && input.pointer;
   const ptrOn = !!ptr && ptr.strength > 0.01;
@@ -27,6 +39,31 @@ export function springBehavior(swarm, dt, time, input) {
     const src = tt >= delay[i] ? tg : ot;
     let tx = src[ix], ty = src[iy], tz = src[iz];
 
+    // 2a. organism anatomy: each body part moves differently (all driven by the stimulus-accelerated clock)
+    const role = org ? roles[i] : 0;
+    if (role) {
+      let spin = SPIN[role];
+      if (role === 1) spin = (s > 0.5 ? 1 : -1) * (0.5 + 1.2 * s); // core churns in both directions
+      if (spin !== 0) {
+        const a = clock * spin, c = Math.cos(a), sn = Math.sin(a), x = tx * c + tz * sn;
+        tz = -tx * sn + tz * c; tx = x;
+      }
+      if (role === 1) {
+        const cb = 1 + 0.25 * beat + 0.5 * motion; tx *= cb; ty *= cb; tz *= cb;
+      } else if (role < 5) { // rings flex and wobble
+        const rb = 1 + 0.08 * beat + 0.25 * motion; tx *= rb; tz *= rb;
+        ty += (0.25 + 0.6 * motion) * Math.sin(clock * 2 + tx * 0.8 + tz * 0.8);
+      } else if (role < 7) { // membrane bell contracts and relaxes
+        const bp = Math.sin(clock * 1.6 - ty * 0.15), k2 = 1 + 0.07 * bp * (1 + 1.5 * motion);
+        tx *= k2; tz *= k2; ty *= 1 - 0.05 * bp;
+      } else { // tendrils: travelling sway, bigger toward the tips and when stimulated
+        const q = Math.min(1, Math.sqrt(tx * tx + ty * ty + tz * tz) / 9);
+        const ph = clock * 0.9 + tx * 0.31 + ty * 0.23 + tz * 0.27;
+        const A = (0.35 + 1.9 * q * q) * (1 + 2.5 * motion);
+        tx += A * Math.sin(ph); tz += A * Math.cos(ph * 0.9 + 1.3); ty += 0.45 * A * Math.sin(ph * 1.3 + 0.7);
+      }
+    }
+
     // 2. organic modulators layered on top of any formation
     if (breathe > 0.001) {
       const r = Math.sqrt(tx * tx + ty * ty + tz * tz);
@@ -36,6 +73,15 @@ export function springBehavior(swarm, dt, time, input) {
     if (wave > 0.001) {
       ty += 1.3 * wave * Math.sin(0.55 * tx + 0.35 * tz - time * 2.4);
       tx += 0.6 * wave * Math.sin(0.5 * ty - time * 1.9);
+    }
+
+    // heartbeat ripple (always on) + motion swell + stimulus ripples travelling outward from the core
+    {
+      const r = Math.sqrt(tx * tx + ty * ty + tz * tz);
+      let f = 1 + 0.035 * Math.pow(0.5 + 0.5 * Math.sin(clock * 2.1 - r * 0.3), 3)
+        + expand * (0.6 + 0.4 * Math.sin(time * 5 + s * TAU));
+      for (let q = 0; q < np; q++) { const d = (r - PR[q]) / 2.4; f += 0.22 * PA[q] * Math.exp(-d * d); }
+      tx *= f; ty *= f; tz *= f;
     }
 
     // 3. forces
