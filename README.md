@@ -79,9 +79,9 @@ For camera and microphone access, use localhost during development or a deployed
 
 ## 🌐 Live Demo
 
-**Live Website:** ADD_YOUR_DEPLOYED_HTTPS_URL_HERE
+**Live Website:** http://localhost:5173/
 
-**GitHub Repository:** ADD_YOUR_GITHUB_REPOSITORY_URL_HERE
+**GitHub Repository:**https://github.com/Deekshaks19/robofiesta-hackathon
 
 ## 🎯 Problem Statement
 
